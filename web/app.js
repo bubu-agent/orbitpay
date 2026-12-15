@@ -99,6 +99,34 @@
     return whole * STROOPS_PER_XLM + BigInt(frac === "" ? "0" : frac);
   }
 
+  /* ------------------------------------------------------------------ */
+  /* ScVal encoding — do NOT use S.nativeToScVal for address/i128/u32.  */
+  /* In @stellar/stellar-sdk 13.3.0 it infers the type from the JS      */
+  /* value and ignores the type name: "address" becomes a String,       */
+  /* "i128" becomes a String (string input) or u64 (number/BigInt      */
+  /* input), and "u32" becomes u64. The contract then rejects the call  */
+  /* with HostError InvalidAction. Build those ScVals with the XDR      */
+  /* constructors below instead. ("string", "bool" and "u64" via        */
+  /* nativeToScVal are fine — verified against live testnet.)           */
+  /* ------------------------------------------------------------------ */
+
+  function toScValAddress(addr) {
+    return new S.Address(addr).toScVal();
+  }
+
+  function toScValI128(big) {
+    var v = typeof big === "bigint" ? big : BigInt(big);
+    if (v < 0n) throw new Error("i128 amount must not be negative here.");
+    return S.xdr.ScVal.scvI128(new S.xdr.Int128Parts({
+      hi: S.xdr.Int64.fromString((v >> 64n).toString()),
+      lo: S.xdr.Uint64.fromString((v & 0xFFFFFFFFFFFFFFFFn).toString()),
+    }));
+  }
+
+  function toScValU32(n) {
+    return S.xdr.ScVal.scvU32(n);
+  }
+
   /** Recursively convert scValToNative output into plain JSON-safe values. */
   function normalize(value) {
     if (typeof value === "bigint") {
@@ -176,15 +204,19 @@
     return normalize(S.scValToNative(sim.result.retval));
   }
 
-  /** State-changing contract call: simulate, assemble, sign, send, confirm. */
-  async function callWrite(fnName, args) {
+  /** State-changing contract call: simulate, assemble, sign, send, confirm.
+   * contractId defaults to the OrbitPay contract; pass CFG.nativeToken for
+   * the SAC approve step before pay. */
+  async function callWrite(fnName, args, contractId) {
     if (!wallet) throw new Error("Connect a wallet first.");
-    var contract = requireDeployed();
+    var contract = new S.Contract(contractId || CFG.contractId);
     var account = await getRpc().getAccount(wallet.publicKey);
     var tx = buildTx(account, contract, fnName, args || []);
     var sim = await getRpc().simulateTransaction(tx);
     if (sim.error) throw new Error("Simulation failed: " + sim.error);
-    var assembled = S.rpc.assembleTransaction(tx, sim);
+    // In stellar-sdk 13, assembleTransaction returns a TransactionBuilder —
+    // build() it first; the Transaction it returns has sign()/toXDR().
+    var assembled = S.rpc.assembleTransaction(tx, sim).build();
 
     var signedXdr;
     if (wallet.type === "freighter") {
@@ -214,11 +246,33 @@
 
   async function pollTransaction(hash) {
     for (var i = 0; i < 30; i++) {
-      var res = await getRpc().getTransaction(hash);
+      var res;
+      try {
+        res = await getRpc().getTransaction(hash);
+      } catch (e) {
+        // stellar-sdk 13.3.0 cannot decode the current testnet's tx meta
+        // ("Bad union switch: 4") once the tx is found — fall back to
+        // Horizon for the status instead.
+        res = await horizonTxStatus(hash);
+        if (res) return res;
+        await new Promise(function (r) { setTimeout(r, 1000); });
+        continue;
+      }
       if (res.status !== "NOT_FOUND") return res;
       await new Promise(function (r) { setTimeout(r, 1000); });
     }
     throw new Error("Timed out waiting for transaction confirmation.");
+  }
+
+  /** Tx status via Horizon (used when Soroban RPC getTransaction cannot
+   * decode the result meta). Returns {status} or null when not found yet. */
+  async function horizonTxStatus(hash) {
+    try {
+      var tx = await getHorizon().transactions().transaction(hash).call();
+      return { status: tx.successful ? "SUCCESS" : "FAILED" };
+    } catch (e) {
+      return null;
+    }
   }
 
   async function refreshLatestLedger() {
@@ -388,9 +442,23 @@
     }
     logInfo("Paying " + stroopsToXlm(svc.price) + " XLM for service #" + svc.id + " (" + escapeHtml(svc.name) + ")…");
     try {
+      // The buyer must first approve this contract as spender on the native
+      // XLM token contract (standard transfer_from flow) — otherwise pay
+      // fails on-chain with an insufficient-allowance error.
+      await refreshLatestLedger();
+      if (latestLedger === null) throw new Error("Could not read the current ledger — try again.");
+      var liveUntil = latestLedger + 20000;
+      await callWrite("approve", [
+        toScValAddress(wallet.publicKey),
+        toScValAddress(CFG.contractId),
+        toScValI128(svc.price),
+        toScValU32(liveUntil),
+      ], CFG.nativeToken);
+      logInfo("Approved " + stroopsToXlm(svc.price) + " XLM for escrow. Paying…");
       var res = await callWrite("pay", [
+        toScValAddress(wallet.publicKey),
         S.nativeToScVal(Number(svc.id), "u64"),
-        S.nativeToScVal(timeoutLedgers, "u32"),
+        toScValU32(timeoutLedgers),
       ]);
       logOk("Payment funded — escrow created for service #" + svc.id + ". Tx: <a href=\"" + expertTxUrl(res.hash) + "\" target=\"_blank\" rel=\"noopener\">" + escapeHtml(shortAddr(res.hash)) + "</a>");
       loadEscrows();
@@ -420,9 +488,10 @@
     logInfo("Registering service \"" + escapeHtml(name) + "\" at " + escapeHtml(priceStr) + " XLM/call…");
     try {
       var res = await callWrite("register_service", [
+        toScValAddress(wallet.publicKey),
         S.nativeToScVal(name, "string"),
         S.nativeToScVal(desc, "string"),
-        S.nativeToScVal(price.toString(), "i128"),
+        toScValI128(price),
       ]);
       logOk("Service registered. Tx: <a href=\"" + expertTxUrl(res.hash) + "\" target=\"_blank\" rel=\"noopener\">" + escapeHtml(shortAddr(res.hash)) + "</a>");
       event.target.reset();
@@ -451,7 +520,7 @@
     try {
       await refreshLatestLedger();
       var fn = escrowRole === "buyer" ? "list_payments_by_buyer" : "list_payments_by_provider";
-      var ids = await callRead(fn, [S.nativeToScVal(wallet.publicKey, "address")]);
+      var ids = await callRead(fn, [toScValAddress(wallet.publicKey)]);
       if (!ids || ids.length === 0) {
         list.innerHTML = "<p class=\"muted\">No payments found as " + escrowRole + " yet.</p>";
         return;
@@ -530,7 +599,7 @@
     if (!wallet) { logErr("Connect a wallet first."); return; }
     logInfo((action === "release" ? "Releasing" : "Refunding") + " payment #" + p.id + " (" + stroopsToXlm(p.amount) + " XLM)…");
     try {
-      var res = await callWrite(action, [S.nativeToScVal(Number(p.id), "u64")]);
+      var res = await callWrite(action, [toScValAddress(wallet.publicKey), S.nativeToScVal(Number(p.id), "u64")]);
       logOk("Payment #" + p.id + " " + (action === "release" ? "released to the provider" : "refunded to the buyer") +
         ". Tx: <a href=\"" + expertTxUrl(res.hash) + "\" target=\"_blank\" rel=\"noopener\">" + escapeHtml(shortAddr(res.hash)) + "</a>");
       loadEscrows();

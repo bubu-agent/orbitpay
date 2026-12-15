@@ -200,6 +200,42 @@ right after deploy; it adds no behaviour to the listed API and the frontend
 never needs to call it. All 11 functions from `DESIGN.md` are implemented
 exactly as specified.
 
+## Frontend fix — "My Escrows" panel (15 Dec 2026, after submission)
+
+**Bug:** `list_payments_by_buyer` / `list_payments_by_provider` called from
+`web/app.js` failed simulation with `HostError: Error(WasmVm, InvalidAction)`,
+so the "My Escrows" panel never rendered — while the same functions worked
+via the Stellar CLI.
+
+**Root cause (frontend-only, contract untouched):** `@stellar/stellar-sdk`
+13.3.0 `nativeToScVal(value, type)` infers the ScVal type from the JS value
+and ignores the `type` argument for scalars — `"address"` encodes as a
+`String`, `"i128"` as a `String` (string input) or `u64` (number/BigInt
+input), `"u32"` as `u64`. The contract then rejects the mistyped argument.
+Verified live: `nativeToScVal(G..., "address")` → `scvString`;
+`new S.Address(G...).toScVal()` → `scvAddress`. Same class of bug also broke
+`register_service` (missing `provider` arg + `i128` price), `pay` (missing
+`buyer` arg + `u32` timeout), `release`/`refund` (missing `caller` arg), and
+`assembleTransaction` returns a `TransactionBuilder` in SDK 13 (the old code
+called `.sign()`/`.toXDR()` on it — must `.build()` first). `pay` additionally
+never did the required SAC `approve` step, so it would fail on-chain with
+insufficient allowance. `getTransaction` also throws `Bad union switch: 4`
+when decoding current testnet tx meta — confirmation now falls back to Horizon.
+
+**Fix (`web/app.js`, `web/config.js` only):** XDR-constructor helpers
+`toScValAddress` / `toScValI128` / `toScValU32`; all call sites corrected;
+`callWrite` takes an optional contract id; `payForService` approves the SAC
+first; `pollTransaction` falls back to Horizon on meta-decode errors.
+
+**Live end-to-end verification (15 Dec 2026, exact frontend sequences):**
+approve tx `6576fcd2455a1546d8717461a66a6aed094bf75548856faf0b36e1cc3fdf6f39`
+(SUCCESS) → pay tx `a04ab41264515bf8da1b9fd7d9cc884bf8d1a4c6db4dbd9f6bc03a11eacd7a36`
+(SUCCESS) → **payment 3 created, status Funded, 2 XLM**. Panel now returns
+`list_payments_by_buyer` → `[1, 2, 3]`, `list_payments_by_provider` →
+`[1, 2, 3]`; payment 1 `Released`, payment 2 `Refunded`, payment 3 `Funded`.
+Release simulation on payment 3 (provider caller) succeeds with 1 auth.
+Payment 3 is intentionally left Funded so judges can settle it from the demo.
+
 ## Tests
 
 `cargo test` in `contracts/orbitpay/`: **22 tests, all passing**, covering
