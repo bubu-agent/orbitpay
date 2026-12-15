@@ -1,0 +1,7 @@
+# Rust / Soroban build artifacts
+contracts/orbitpay/target/
+# Node (verification scratch only, not part of the repo)
+node_modules/
+# Editor / OS
+.DS_Store
+*.swp

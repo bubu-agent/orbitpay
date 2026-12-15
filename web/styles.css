@@ -1,0 +1,212 @@
+/* OrbitPay demo — plain CSS, no build step. */
+:root {
+  --bg: #0b1020;
+  --card: #141b31;
+  --card-border: #26304d;
+  --text: #e8ecf4;
+  --muted: #9aa5bd;
+  --accent: #7c5cff;
+  --accent-hover: #9378ff;
+  --green: #2fbf71;
+  --amber: #e0a63c;
+  --red: #e5534b;
+  --blue: #4aa3ff;
+  --radius: 12px;
+}
+
+* { box-sizing: border-box; }
+
+/* .btn sets display, which would otherwise override the UA [hidden] rule. */
+[hidden] { display: none !important; }
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  line-height: 1.5;
+}
+
+a { color: var(--blue); }
+
+.topbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+  align-items: center;
+  justify-content: space-between;
+  padding: 18px 24px;
+  border-bottom: 1px solid var(--card-border);
+  background: #0e1428;
+}
+
+.brand { display: flex; gap: 12px; align-items: center; }
+.logo { font-size: 2rem; }
+.brand h1 { margin: 0; font-size: 1.6rem; letter-spacing: 0.02em; }
+.tagline { margin: 0; color: var(--muted); font-size: 0.9rem; }
+
+.contract-box {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+  font-size: 0.85rem;
+}
+.contract-box .label { color: var(--muted); text-transform: uppercase; font-size: 0.75rem; letter-spacing: 0.08em; }
+.contract-box code {
+  background: #0b1020;
+  border: 1px solid var(--card-border);
+  border-radius: 6px;
+  padding: 4px 8px;
+  max-width: 340px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+main {
+  max-width: 960px;
+  margin: 0 auto;
+  padding: 20px 16px 40px;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.card {
+  background: var(--card);
+  border: 1px solid var(--card-border);
+  border-radius: var(--radius);
+  padding: 20px 22px;
+}
+
+.card h2 { margin: 0 0 8px; font-size: 1.25rem; }
+.section-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+.section-head h2 { margin: 0; }
+
+.muted { color: var(--muted); }
+.small { font-size: 0.85rem; }
+.warn-text { color: #f5c66b; }
+
+.banner {
+  max-width: 960px;
+  margin: 16px auto 0;
+  padding: 12px 18px;
+  border-radius: var(--radius);
+  border: 1px solid;
+  font-size: 0.95rem;
+}
+.banner-warn { background: #2b2110; border-color: var(--amber); color: #f5d9a0; }
+.banner-error { background: #2b1414; border-color: var(--red); color: #f6b8b4; }
+.banner code { background: rgba(0, 0, 0, 0.3); padding: 1px 5px; border-radius: 4px; }
+
+.btn {
+  background: #232c47;
+  color: var(--text);
+  border: 1px solid var(--card-border);
+  border-radius: 8px;
+  padding: 8px 14px;
+  font-size: 0.9rem;
+  cursor: pointer;
+  text-decoration: none;
+  display: inline-block;
+}
+.btn:hover:not(:disabled) { background: #2d3857; }
+.btn:disabled { opacity: 0.5; cursor: not-allowed; }
+.btn-primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+.btn-primary:hover:not(:disabled) { background: var(--accent-hover); }
+.btn-small { padding: 4px 10px; font-size: 0.8rem; }
+.btn-danger { background: #3a1d1d; border-color: var(--red); color: #f6b8b4; }
+
+.wallet-row { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; margin: 12px 0; }
+.wallet-status { font-weight: 600; }
+.wallet-status.connected { color: var(--green); }
+
+details { margin-top: 8px; }
+details summary { cursor: pointer; color: var(--blue); }
+.form-row { display: flex; gap: 8px; margin-top: 10px; flex-wrap: wrap; }
+.form-row input { flex: 1; min-width: 220px; }
+
+input, textarea {
+  width: 100%;
+  background: #0b1020;
+  color: var(--text);
+  border: 1px solid var(--card-border);
+  border-radius: 8px;
+  padding: 9px 11px;
+  font-size: 0.95rem;
+  margin-top: 4px;
+}
+input:focus, textarea:focus { outline: 2px solid var(--accent); border-color: var(--accent); }
+
+form label { display: block; margin-bottom: 14px; font-weight: 600; }
+
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 14px; margin-top: 14px; }
+
+.service-card, .payment-card {
+  background: #0e1428;
+  border: 1px solid var(--card-border);
+  border-radius: 10px;
+  padding: 14px 16px;
+}
+.service-card h3, .payment-card h3 { margin: 0 0 6px; font-size: 1.05rem; }
+.service-card p, .payment-card p { margin: 4px 0; font-size: 0.9rem; }
+.price { font-size: 1.15rem; font-weight: 700; color: #b7a6ff; }
+.provider { font-size: 0.8rem; color: var(--muted); word-break: break-all; }
+.card-actions { display: flex; gap: 8px; margin-top: 12px; flex-wrap: wrap; align-items: center; }
+.card-actions input { width: 130px; margin-top: 0; }
+
+.badge {
+  display: inline-block;
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1px solid;
+}
+.badge-testnet { color: #ffd479; border-color: var(--amber); }
+.badge-funded { color: #7ddba3; border-color: var(--green); }
+.badge-released { color: #8ec2ff; border-color: var(--blue); }
+.badge-refunded { color: #f0a8a3; border-color: var(--red); }
+.badge-active { color: #7ddba3; border-color: var(--green); }
+.badge-inactive { color: var(--muted); border-color: var(--muted); }
+.badge-demo { color: #ffd479; border-color: var(--amber); }
+
+.tabs { display: flex; gap: 8px; margin-top: 12px; }
+.tab {
+  background: transparent;
+  color: var(--muted);
+  border: 1px solid var(--card-border);
+  border-bottom: none;
+  border-radius: 8px 8px 0 0;
+  padding: 8px 16px;
+  cursor: pointer;
+  font-size: 0.9rem;
+}
+.tab.active { color: var(--text); background: #0e1428; border-color: var(--accent); font-weight: 700; }
+
+.events { list-style: none; padding: 0; margin: 12px 0 0; }
+.events li {
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--card-border);
+  font-size: 0.9rem;
+  word-break: break-all;
+}
+.events li:last-child { border-bottom: none; }
+.event-topic { font-weight: 700; color: #b7a6ff; }
+
+.status-log { max-height: 300px; overflow-y: auto; font-size: 0.9rem; }
+.status-log p { margin: 8px 0; padding: 8px 10px; background: #0e1428; border-radius: 8px; word-break: break-all; }
+.status-log .ok { border-left: 3px solid var(--green); }
+.status-log .err { border-left: 3px solid var(--red); }
+.status-log .info { border-left: 3px solid var(--blue); }
+
+footer { max-width: 960px; margin: 0 auto; padding: 0 16px 32px; color: var(--muted); font-size: 0.85rem; }
+footer code { background: #141b31; padding: 1px 5px; border-radius: 4px; }
+
+@media (max-width: 640px) {
+  .topbar { padding: 14px 16px; }
+  .contract-box code { max-width: 200px; }
+}
