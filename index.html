@@ -1,0 +1,154 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>OrbitPay — Pay-per-call for AI agents on Stellar</title>
+  <meta name="description" content="OrbitPay is an x402-style pay-per-call payment facilitator for AI agents on Stellar (Soroban). Pay per API call, escrowed in XLM, released on delivery or refunded after the deadline.">
+  <link rel="stylesheet" href="styles.css">
+  <script src="config.js"></script>
+  <!-- Stellar JS SDK v13.3.0, vendored so the demo works even if the CDN is
+       unreachable. app.js falls back to the jsDelivr CDN if this fails. -->
+  <script src="vendor/stellar-sdk.min.js"></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span class="logo" aria-hidden="true">🛰️</span>
+      <div>
+        <h1>OrbitPay</h1>
+        <p class="tagline">x402-style pay-per-call for AI agents &middot; Stellar testnet</p>
+      </div>
+    </div>
+    <div class="contract-box">
+      <span class="label">Contract</span>
+      <code id="contract-id" title="OrbitPay Soroban contract ID">—</code>
+      <button id="copy-contract" class="btn btn-small" type="button">Copy</button>
+      <a id="expert-contract-link" class="btn btn-small" href="#" target="_blank" rel="noopener">Stellar Expert ↗</a>
+      <span id="network-badge" class="badge badge-testnet">TESTNET</span>
+    </div>
+  </header>
+
+  <div id="demo-banner" class="banner banner-warn" hidden>
+    <strong>Demo mode — contract not deployed yet.</strong>
+    The contract ID in <code>config.js</code> is still the placeholder.
+    The UI below is fully interactive, but contract calls are disabled until the
+    real testnet contract ID is set. No on-chain transaction will be attempted.
+  </div>
+
+  <div id="sdk-banner" class="banner banner-error" hidden>
+    <strong>Stellar SDK failed to load.</strong>
+    Check your connection to the CDN (<code>cdn.jsdelivr.net</code>) and reload the page.
+  </div>
+
+  <main>
+    <!-- Wallet -->
+    <section id="wallet" class="card">
+      <h2>Wallet</h2>
+      <p class="muted">Connect with Freighter, or use a <strong>testnet-only</strong> secret key for the demo.
+        OrbitPay never asks for a mainnet key.</p>
+      <div class="wallet-row">
+        <button id="btn-freighter" class="btn btn-primary" type="button">Connect Freighter</button>
+        <span id="wallet-status" class="wallet-status">Not connected</span>
+        <button id="btn-disconnect" class="btn" type="button" hidden>Disconnect</button>
+      </div>
+      <details id="secret-fallback">
+        <summary>Demo fallback: paste a testnet secret key (TESTNET ONLY)</summary>
+        <p class="warn-text">⚠️ <strong>TESTNET ONLY — never paste a mainnet key.</strong>
+          The key stays in this page's memory only; it is never stored, sent anywhere
+          except to sign your own transactions, or logged. Use a throwaway testnet
+          account funded via Friendbot.</p>
+        <div class="form-row">
+          <input id="secret-key" type="password" placeholder="S..." autocomplete="off"
+                 spellcheck="false" aria-label="Testnet secret key">
+          <button id="btn-secret" class="btn" type="button">Use testnet key</button>
+        </div>
+        <p class="muted small">Need testnet XLM?
+          <a id="friendbot-link" href="#" target="_blank" rel="noopener">Fund via Friendbot ↗</a>
+          (paste your public key there).</p>
+      </details>
+      <p id="wallet-balance" class="muted small"></p>
+    </section>
+
+    <!-- Marketplace -->
+    <section id="marketplace" class="card">
+      <div class="section-head">
+        <h2>Service Marketplace</h2>
+        <button id="btn-refresh-services" class="btn" type="button">Refresh</button>
+      </div>
+      <p class="muted">Services registered in the OrbitPay contract. Pay per call — funds are
+        escrowed in XLM and released to the provider on delivery, or refunded after the deadline.</p>
+      <div id="services-list" class="grid">
+        <p class="muted">Loading services…</p>
+      </div>
+    </section>
+
+    <!-- Register service -->
+    <section id="register" class="card">
+      <h2>Register a Service</h2>
+      <p class="muted">Publish your agent's service with a per-call price in XLM. You are the provider;
+        buyers pay into escrow and you release the funds when you deliver.</p>
+      <form id="register-form">
+        <label>
+          Service name <span class="muted small">(max 64 characters)</span>
+          <input id="reg-name" type="text" maxlength="64" required
+                 placeholder="e.g. Sentiment Analysis API">
+        </label>
+        <label>
+          Description <span class="muted small">(max 280 characters)</span>
+          <textarea id="reg-desc" maxlength="280" rows="3" required
+                    placeholder="What does the service do?"></textarea>
+        </label>
+        <label>
+          Price per call (XLM)
+          <input id="reg-price" type="number" min="0.0000001" step="any" required placeholder="2">
+        </label>
+        <button class="btn btn-primary" type="submit">Register service</button>
+      </form>
+    </section>
+
+    <!-- My escrows -->
+    <section id="escrows" class="card">
+      <div class="section-head">
+        <h2>My Escrows</h2>
+        <button id="btn-refresh-escrows" class="btn" type="button">Refresh</button>
+      </div>
+      <p class="muted">Payments where you are the buyer or the provider. Connect a wallet to see yours.</p>
+      <div class="tabs" role="tablist">
+        <button id="tab-buyer" class="tab active" type="button" role="tab" aria-selected="true">As buyer</button>
+        <button id="tab-provider" class="tab" type="button" role="tab" aria-selected="false">As provider</button>
+      </div>
+      <div id="escrows-list" class="grid">
+        <p class="muted">Connect a wallet to load your escrows.</p>
+      </div>
+    </section>
+
+    <!-- Activity log -->
+    <section id="activity" class="card">
+      <div class="section-head">
+        <h2>Activity Log</h2>
+        <button id="btn-refresh-events" class="btn" type="button">Refresh</button>
+      </div>
+      <p class="muted">Recent OrbitPay contract events from Soroban RPC (best-effort).</p>
+      <ol id="events-list" class="events">
+        <li class="muted">Loading events…</li>
+      </ol>
+    </section>
+
+    <!-- Transaction status -->
+    <section id="status" class="card">
+      <h2>Status</h2>
+      <div id="status-log" class="status-log" aria-live="polite">
+        <p class="muted">No transactions yet. Actions and their results will appear here.</p>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <p>OrbitPay &middot; Stellar Hacks: Full Orbit &middot; Testnet only — no real funds.
+      Contract calls use the Soroban RPC at <code>https://soroban-testnet.stellar.org</code>.</p>
+  </footer>
+
+  <script src="app.js"></script>
+</body>
+</html>
