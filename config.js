@@ -15,4 +15,7 @@ window.ORBITPAY_CONFIG = {
   sorobanRpc: "https://soroban-testnet.stellar.org",
   friendbot: "https://friendbot.stellar.org",
   stellarExpert: "https://stellar.expert/explorer/testnet",
+  // Native XLM Stellar Asset Contract (testnet) — the payment token.
+  // Used for the approve step before pay (standard transfer_from flow).
+  nativeToken: "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC",
 };
